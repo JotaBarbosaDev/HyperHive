@@ -369,6 +369,28 @@ export async function setVmHyperv(vmName: string, hyperv: boolean) {
   });
 }
 
+export type VmTpmStatus = {
+  vm_name: string;
+  enabled: boolean;
+  model: string;
+};
+
+export async function getVmTpm(vmName: string): Promise<VmTpmStatus> {
+  const authToken = await resolveToken();
+  return apiFetch<VmTpmStatus>(`/virsh/tpm/${encodeURIComponent(vmName)}`, {
+    token: authToken,
+  });
+}
+
+export async function setVmTpm(vmName: string, enabled: boolean) {
+  const authToken = await resolveToken();
+  return apiFetch<VmTpmStatus>(`/virsh/tpm/${encodeURIComponent(vmName)}`, {
+    method: "POST",
+    token: authToken,
+    body: { enabled },
+  });
+}
+
 export type VmBallooningStatus = {
   enabled: boolean;
   has_memballoon: boolean;

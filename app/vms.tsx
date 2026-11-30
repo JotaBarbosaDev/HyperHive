@@ -85,6 +85,8 @@ import {
   setVmKvmHidden,
   getVmHyperv,
   setVmHyperv,
+  getVmTpm,
+  setVmTpm,
   getVmBallooning,
   setVmBallooning,
   getVmHugepages,
@@ -324,7 +326,7 @@ export default function VirtualMachinesScreen() {
   const [confirmAction, setConfirmAction] = React.useState<
     | null
     | {
-      type: "delete" | "force-shutdown" | "shutdown" | "restart" | "pause";
+      type: "delete" | "force-shutdown" | "shutdown" | "restart" | "pause" | "disable-tpm";
       vm: VM;
     }
   >(null);
@@ -352,6 +354,9 @@ export default function VirtualMachinesScreen() {
   const activeVncInFlightRef = React.useRef<Set<string>>(new Set());
   const kvmHiddenDesiredRef = React.useRef<Map<string, boolean>>(new Map());
   const kvmHiddenInFlightRef = React.useRef<Set<string>>(new Set());
+  const [tpmByVm, setTpmByVm] = React.useState<
+    Record<string, { enabled: boolean; model: string } | null>
+  >({});
   const hypervDesiredRef = React.useRef<Map<string, boolean>>(new Map());
   const hypervInFlightRef = React.useRef<Set<string>>(new Set());
   const ballooningDesiredRef = React.useRef<Map<string, boolean>>(new Map());
@@ -455,6 +460,28 @@ export default function VirtualMachinesScreen() {
     : !selectedVmHypervLoaded
       ? "Hyper-V (loading...)"
       : "Hyper-V";
+  // undefined = loading, null = unavailable
+  const selectedVmTpm = selectedVm ? tpmByVm[selectedVm.name] : undefined;
+  const selectedVmTpmEnabled = Boolean(selectedVmTpm?.enabled);
+  const selectedVmTpmToggleDisabled =
+    !selectedVm || !selectedVmTpm || selectedVm.state !== VmState.SHUTOFF;
+  const selectedVmTpmLabel =
+    selectedVmTpm === undefined
+      ? "vTPM 2.0 (loading...)"
+      : selectedVmTpm === null
+        ? "vTPM 2.0 (unavailable)"
+        : selectedVm?.state !== VmState.SHUTOFF
+          ? "vTPM 2.0 (shut down VM to change)"
+          : "vTPM 2.0";
+  const onToggleTpm = () => {
+    if (!selectedVm || selectedVmTpmToggleDisabled) return;
+    setShowActionsheet(false);
+    if (selectedVmTpmEnabled) {
+      setConfirmAction({ type: "disable-tpm", vm: selectedVm });
+    } else {
+      void applyVmTpm(selectedVm.name, true);
+    }
+  };
   const selectedVmBallooningState = selectedVm ? ballooningStatusByVm[selectedVm.name] : undefined;
   const selectedVmBallooningLoaded = Boolean(selectedVmBallooningState?.hasLoaded);
   const selectedVmBallooningLoading = Boolean(selectedVmBallooningState?.isLoading);
@@ -1380,6 +1407,7 @@ export default function VirtualMachinesScreen() {
     }
     void loadVmKvmHiddenStatus(selectedVm.name, { silent: true });
     void loadVmHypervStatus(selectedVm.name, { silent: true });
+    void loadVmTpmStatus(selectedVm.name);
     void loadVmBallooningStatus(selectedVm.name, { silent: true });
     void loadVmHugepagesStatus(selectedVm.name, { silent: true });
   }, [
@@ -1387,6 +1415,7 @@ export default function VirtualMachinesScreen() {
     selectedVm?.name,
     loadVmKvmHiddenStatus,
     loadVmHypervStatus,
+    loadVmTpmStatus,
     loadVmBallooningStatus,
     loadVmHugepagesStatus,
   ]);
@@ -1681,6 +1710,31 @@ export default function VirtualMachinesScreen() {
         kvmHiddenInFlightRef.current.delete(vmName);
       }
     })();
+  };
+
+  const loadVmTpmStatus = React.useCallback(async (vmName: string) => {
+    try {
+      const status = await getVmTpm(vmName);
+      setTpmByVm((prev) => ({ ...prev, [vmName]: { enabled: status.enabled, model: status.model } }));
+    } catch (error) {
+      console.error("Error loading vTPM:", error);
+      setTpmByVm((prev) => ({ ...prev, [vmName]: null }));
+    }
+  }, []);
+
+  const applyVmTpm = async (vmName: string, enabled: boolean) => {
+    try {
+      await setVmTpm(vmName, enabled);
+      showToastMessage(`vTPM ${enabled ? "enabled" : "disabled"}`);
+    } catch (error) {
+      showToastMessage(
+        "vTPM update failed",
+        error instanceof Error && error.message ? error.message : "Unable to update vTPM.",
+        "error"
+      );
+    } finally {
+      void loadVmTpmStatus(vmName);
+    }
   };
 
   const handleToggleHyperv = (vm: VM, checked: boolean) => {
@@ -2791,6 +2845,8 @@ export default function VirtualMachinesScreen() {
                           ? `Shutdown ${confirmAction?.vm.name}?`
                           : confirmAction?.type === "restart"
                             ? `Restart ${confirmAction?.vm.name}?`
+                          : confirmAction?.type === "disable-tpm"
+                            ? `Disable vTPM on ${confirmAction?.vm.name}? Suspend BitLocker before disabling: booting Windows without the TPM triggers BitLocker recovery. TPM state is kept on the host. Note: vTPM alone does not make a VM Windows 11 compliant (UEFI + Secure Boot are also required).`
                             : `Pause ${confirmAction?.vm.name}?`}
                   </Text>
                   {confirmAction?.type === "delete" ? (
@@ -2827,6 +2883,12 @@ export default function VirtualMachinesScreen() {
                     Haptics.notificationAsync(
                       Haptics.NotificationFeedbackType.Warning
                     );
+                    if (confirmAction.type === "disable-tpm") {
+                      const vmName = confirmAction.vm.name;
+                      setConfirmAction(null);
+                      await applyVmTpm(vmName, false);
+                      return;
+                    }
                     if (confirmAction.type === "delete") {
                       if (!isDeleteConfirmNameMatch) {
                         return;
@@ -3858,6 +3920,23 @@ export default function VirtualMachinesScreen() {
                   </HStack>
                 </Pressable>
                 <Pressable
+                  disabled={selectedVmTpmToggleDisabled}
+                  onPress={onToggleTpm}
+                  className={`px-3 py-3 rounded-md ${selectedVmTpmToggleDisabled
+                    ? "opacity-60"
+                    : "hover:bg-background-50 dark:hover:bg-[#1E2F47]"
+                    }`}
+                >
+                  <HStack className="items-center gap-2">
+                    {selectedVmTpmEnabled && (
+                      <Check size={16} className="text-typography-900 dark:text-[#E8EBF0]" />
+                    )}
+                    <Text className="text-typography-900 dark:text-[#E8EBF0]">
+                      {selectedVmTpmLabel}
+                    </Text>
+                  </HStack>
+                </Pressable>
+                <Pressable
                   disabled={selectedVmBallooningToggleDisabled}
                   onPress={() => {
                     if (!selectedVm || !selectedVmBallooningLoaded) return;
@@ -4285,6 +4364,11 @@ export default function VirtualMachinesScreen() {
               >
                 <ActionsheetItemText className="text-typography-900 dark:text-[#E8EBF0]">
                   {(selectedVmHypervEnabled ? "✓ " : "") + selectedVmHypervLabel}
+                </ActionsheetItemText>
+              </ActionsheetItem>
+              <ActionsheetItem isDisabled={selectedVmTpmToggleDisabled} onPress={onToggleTpm}>
+                <ActionsheetItemText className="text-typography-900 dark:text-[#E8EBF0]">
+                  {(selectedVmTpmEnabled ? "✓ " : "") + selectedVmTpmLabel}
                 </ActionsheetItemText>
               </ActionsheetItem>
               <ActionsheetItem
