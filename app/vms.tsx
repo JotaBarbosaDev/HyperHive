@@ -550,6 +550,32 @@ export default function VirtualMachinesScreen() {
     [toast]
   );
 
+  const loadVmTpmStatus = React.useCallback(async (vmName: string) => {
+    try {
+      const status = await getVmTpm(vmName);
+      setTpmByVm((prev) => ({ ...prev, [vmName]: { enabled: status.enabled, model: status.model } }));
+    } catch (error) {
+      console.error("Error loading vTPM:", error);
+      setTpmByVm((prev) => ({ ...prev, [vmName]: null }));
+    }
+  }, []);
+
+  const applyVmTpm = async (vmName: string, enabled: boolean) => {
+    try {
+      await setVmTpm(vmName, enabled);
+      showToastMessage(`vTPM ${enabled ? "enabled" : "disabled"}`);
+    } catch (error) {
+      showToastMessage(
+        "vTPM update failed",
+        error instanceof Error && error.message ? error.message : "Unable to update vTPM.",
+        "error"
+      );
+    } finally {
+      void loadVmTpmStatus(vmName);
+    }
+  };
+
+
   const loadVmBallooningStatus = React.useCallback(
     async (vmName: string, options?: { silent?: boolean }) => {
       setBallooningStatusByVm((prev) => {
@@ -1710,31 +1736,6 @@ export default function VirtualMachinesScreen() {
         kvmHiddenInFlightRef.current.delete(vmName);
       }
     })();
-  };
-
-  const loadVmTpmStatus = React.useCallback(async (vmName: string) => {
-    try {
-      const status = await getVmTpm(vmName);
-      setTpmByVm((prev) => ({ ...prev, [vmName]: { enabled: status.enabled, model: status.model } }));
-    } catch (error) {
-      console.error("Error loading vTPM:", error);
-      setTpmByVm((prev) => ({ ...prev, [vmName]: null }));
-    }
-  }, []);
-
-  const applyVmTpm = async (vmName: string, enabled: boolean) => {
-    try {
-      await setVmTpm(vmName, enabled);
-      showToastMessage(`vTPM ${enabled ? "enabled" : "disabled"}`);
-    } catch (error) {
-      showToastMessage(
-        "vTPM update failed",
-        error instanceof Error && error.message ? error.message : "Unable to update vTPM.",
-        "error"
-      );
-    } finally {
-      void loadVmTpmStatus(vmName);
-    }
   };
 
   const handleToggleHyperv = (vm: VM, checked: boolean) => {
