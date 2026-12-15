@@ -1,5 +1,5 @@
 import React from "react";
-import { ScrollView, RefreshControl, useColorScheme, Platform } from "react-native";
+import { ScrollView, RefreshControl, useColorScheme, Platform, useWindowDimensions } from "react-native";
 import * as FileSystem from "expo-file-system/legacy";
 import * as Sharing from "expo-sharing";
 import * as Clipboard from "expo-clipboard";
@@ -101,6 +101,8 @@ const buildEndpointLabel = (peer?: WireguardPeer, fallbackEndpoint?: string) => 
 
 export default function WireGuardScreen() {
   const colorScheme = useColorScheme();
+  const { height: winHeight } = useWindowDimensions();
+  const nativeModalBodyStyle = Platform.OS === "web" ? undefined : { maxHeight: winHeight * 0.6 };
   const { resolvedMode } = useAppTheme();
   const toast = useToast();
   const { token, isChecking } = useAuthGuard();
@@ -750,7 +752,7 @@ export default function WireGuardScreen() {
             </Heading>
             <ModalCloseButton className="text-typography-600 dark:text-[#8A94A8]" />
           </ModalHeader>
-          <ModalBody className="py-4">
+          <ModalBody className="py-4" style={nativeModalBodyStyle}>
             <VStack className="gap-5">
               {/* Info Box Azul */}
               <HStack className="bg-[#EFF6FF] dark:bg-[#1E3A8A20] p-4 rounded-lg gap-3 items-start">
@@ -827,7 +829,7 @@ export default function WireGuardScreen() {
             </Heading>
             <ModalCloseButton className="text-typography-600 dark:text-[#8A94A8]" />
           </ModalHeader>
-          <ModalBody className="py-4">
+          <ModalBody className="py-4" style={nativeModalBodyStyle}>
             <VStack className="gap-5">
               {/* Info Box Azul */}
               <HStack className="bg-[#EFF6FF] dark:bg-[#1E3A8A20] p-4 rounded-lg gap-3 items-start">
@@ -985,7 +987,7 @@ export default function WireGuardScreen() {
             </VStack>
             <ModalCloseButton onPress={handleCloseDeleteModal} />
           </ModalHeader>
-          <ModalBody className="pt-5">
+          <ModalBody className="pt-5" style={nativeModalBodyStyle}>
             {confirmDeletePeer ? (
               <Box className="rounded-xl border border-outline-100 dark:border-[#2A3B52] bg-background-50 dark:bg-[#0E1524] p-4">
                 <VStack className="gap-2">
@@ -1052,7 +1054,7 @@ export default function WireGuardScreen() {
             </Heading>
             <ModalCloseButton className="text-typography-600 dark:text-[#8A94A8]" />
           </ModalHeader>
-          <ModalBody className="py-4">
+          <ModalBody className="py-4" style={nativeModalBodyStyle}>
             <VStack className="gap-5">
               <HStack className="bg-[#EFF6FF] dark:bg-[#1E3A8A20] p-4 rounded-lg gap-3 items-start">
                 <Info

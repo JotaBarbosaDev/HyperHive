@@ -1,6 +1,6 @@
 import React from "react";
 import { useFocusEffect } from "expo-router";
-import { Platform, RefreshControl, ScrollView } from "react-native";
+import { Platform, RefreshControl, ScrollView, useWindowDimensions } from "react-native";
 import { Box } from "@/components/ui/box";
 import { Text } from "@/components/ui/text";
 import { Heading } from "@/components/ui/heading";
@@ -85,6 +85,8 @@ const getErrorMessage = (err: unknown, fallback: string) => {
 };
 
 export default function DnsScreen() {
+  const { height: winHeight } = useWindowDimensions();
+  const nativeModalBodyStyle = Platform.OS === "web" ? undefined : { maxHeight: winHeight * 0.6 };
   const toast = useToast();
   const { token, isChecking } = useAuthGuard();
   const [aliases, setAliases] = React.useState<DnsAliasEntry[]>([]);
@@ -444,7 +446,7 @@ export default function DnsScreen() {
             </Heading>
             <ModalCloseButton className="text-typography-600 dark:text-[#8A94A8]" />
           </ModalHeader>
-          <ModalBody className="py-2">
+          <ModalBody className="py-2" style={nativeModalBodyStyle}>
             <VStack className="gap-4">
               <Box>
                 <Text size="xs" className="mb-2 text-typography-700 dark:text-[#9AA4B8]">

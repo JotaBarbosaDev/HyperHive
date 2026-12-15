@@ -1,5 +1,5 @@
 import React from "react";
-import { Platform, Pressable, ScrollView, Text, View } from "react-native";
+import { Platform, Pressable, ScrollView, Share, Text, View } from "react-native";
 import {
   ChevronDown,
   ChevronRight,
@@ -203,14 +203,18 @@ export function FleetRecords({
         request.signal,
       );
       if (request.signal.aborted) return;
-      const url = URL.createObjectURL(
-        new Blob([content], { type: "application/x-ndjson" }),
-      );
-      const anchor = document.createElement("a");
-      anchor.href = url;
-      anchor.download = `celld-${fleetId.replace(/[^a-zA-Z0-9_-]/g, "_")}-logs.ndjson`;
-      anchor.click();
-      setTimeout(() => URL.revokeObjectURL(url), 1000);
+      if (Platform.OS === "web") {
+        const url = URL.createObjectURL(
+          new Blob([content], { type: "application/x-ndjson" }),
+        );
+        const anchor = document.createElement("a");
+        anchor.href = url;
+        anchor.download = `celld-${fleetId.replace(/[^a-zA-Z0-9_-]/g, "_")}-logs.ndjson`;
+        anchor.click();
+        setTimeout(() => URL.revokeObjectURL(url), 1000);
+      } else {
+        await Share.share({ message: content });
+      }
       setNotice(
         "Downloaded a bounded export: up to 2,000 lines / 1 MiB. It may not contain all matching logs.",
       );

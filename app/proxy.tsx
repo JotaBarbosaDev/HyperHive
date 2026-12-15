@@ -930,7 +930,7 @@ function ProxyHostsContent() {
             </VStack>
             <ModalCloseButton className="text-typography-500" />
           </ModalHeader>
-          <ModalBody className="px-6 pt-4 pb-2">
+          <ModalBody className="px-6 pt-4 pb-2" style={isWeb ? undefined : { maxHeight: modalBodyMaxHeight }}>
             <VStack className="gap-4">
               <HStack className="gap-2">
                 {[

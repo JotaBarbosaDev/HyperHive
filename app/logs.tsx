@@ -49,6 +49,10 @@ type Theme = {
   accentText: string;
 };
 
+const isNative = Platform.OS !== "web";
+const Screen: React.ComponentType<any> = isNative ? ScrollView : View;
+const MACHINE_W = isNative ? 84 : 112;
+
 const makeStyles = (theme: Theme) =>
   StyleSheet.create({
     screen: {
@@ -94,6 +98,7 @@ const makeStyles = (theme: Theme) =>
       flexDirection: "row",
       alignItems: "flex-start",
       marginBottom: 8,
+      ...(isNative ? { flexWrap: "wrap" as const } : null),
     },
     filterItem: {
       marginBottom: 10,
@@ -101,10 +106,12 @@ const makeStyles = (theme: Theme) =>
     flexItem: {
       flex: 1,
       marginRight: 10,
+      ...(isNative ? { flexBasis: "100%" as const, marginRight: 0 } : null),
     },
     smallColumn: {
       width: 150,
       marginRight: 10,
+      ...(isNative ? { width: undefined, flex: 1 } : null),
     },
     input: {
       borderWidth: 1,
@@ -196,6 +203,7 @@ const makeStyles = (theme: Theme) =>
       alignItems: "center",
       justifyContent: "space-between",
       marginTop: 4,
+      ...(isNative ? { flexWrap: "wrap" as const, rowGap: 8 } : null),
     },
     toggleItem: {
       flexDirection: "row",
@@ -242,6 +250,7 @@ const makeStyles = (theme: Theme) =>
     },
     listContainer: {
       flex: 1,
+      ...(isNative ? { flex: undefined, height: 420 } : null),
     },
     listCard: {
       flex: 1,
@@ -261,7 +270,7 @@ const makeStyles = (theme: Theme) =>
       fontSize: 12,
     },
     machine: {
-      width: 112,
+      width: MACHINE_W,
       color: theme.text,
       fontSize: 12,
     },
@@ -517,7 +526,10 @@ export default function LogsScreen() {
 
   return (
     <View style={styles.wrapper}>
-      <View style={styles.screen}>
+      <Screen
+        style={styles.screen}
+        {...(isNative ? { contentContainerStyle: { paddingBottom: 24 }, keyboardShouldPersistTaps: "handled" as const } : null)}
+      >
         <Text style={styles.title}>Logs</Text>
         <Text style={styles.subtitle}>
           Inline view ordered from newest to oldest. Tap a line to see details.
@@ -622,7 +634,7 @@ export default function LogsScreen() {
         <View style={styles.headerRow}>
           <Text style={{ width: 6 }} />
           <Text style={[styles.headerText, { width: 96 }]}>Time</Text>
-          <Text style={[styles.headerText, { width: 112 }]}>Machine</Text>
+          <Text style={[styles.headerText, { width: MACHINE_W }]}>Machine</Text>
           <Text style={[styles.headerText, { width: 64 }]}>Level</Text>
           <Text style={[styles.headerText, { flex: 1 }]}>Message</Text>
         </View>
@@ -645,6 +657,7 @@ export default function LogsScreen() {
                 renderItem={renderItem}
                 ListEmptyComponent={<Text style={styles.empty}>No logs found</Text>}
                 refreshControl={refreshControl}
+                nestedScrollEnabled
                 contentContainerStyle={{ paddingBottom: 12 }}
               />
             )}
@@ -671,7 +684,7 @@ export default function LogsScreen() {
             </ScrollView>
           </View>
         ) : null}
-      </View>
+      </Screen>
     </View>
   );
 }

@@ -176,6 +176,9 @@ const usePrimaryButtonStyles = () => {
   return { primaryButtonClass, primaryButtonTextClass, resolvedMode, isWeb };
 };
 
+// Native: cap modal height so the ScrollView body scrolls instead of overflowing the screen.
+const nativeModalMax = Platform.OS === "web" ? undefined : ({ maxHeight: "90%" } as const);
+
 // Interfaces TypeScript
 interface VM {
   name: string;
@@ -2615,7 +2618,7 @@ export default function VirtualMachinesScreen() {
           {/* Modals e Actionsheet */}
           <Modal isOpen={!!detailsVm} onClose={() => setDetailsVm(null)}>
             <ModalBackdrop className="bg-background-950/60 dark:bg-black/70" />
-            <ModalContent className="rounded-2xl border border-outline-100 dark:border-[#2A3B52] bg-background-0 dark:bg-[#0F1A2E] shadow-soft-2 max-w-[720px] w-full p-0">
+            <ModalContent className="rounded-2xl border border-outline-100 dark:border-[#2A3B52] bg-background-0 dark:bg-[#0F1A2E] shadow-soft-2 max-w-[720px] w-full p-0" style={nativeModalMax}>
               <ModalHeader className="flex-row items-center justify-between border-b border-outline-100 px-6 py-6 dark:border-[#2A3B52]">
                 <Heading size="md" className="min-w-0 flex-1 text-typography-900 dark:text-[#E8EBF0]">
                   {detailsVm?.name} · Details
@@ -2783,7 +2786,7 @@ export default function VirtualMachinesScreen() {
           {/* Backup timeline and revert */}
           <Modal isOpen={!!backupsVm} onClose={() => setBackupsVm(null)}>
             <ModalBackdrop className="bg-background-950/60 dark:bg-black/70" />
-            <ModalContent className="rounded-2xl border border-outline-100 dark:border-[#2A3B52] bg-background-0 dark:bg-[#0F1A2E] shadow-soft-2 max-w-[720px] w-full p-0">
+            <ModalContent className="rounded-2xl border border-outline-100 dark:border-[#2A3B52] bg-background-0 dark:bg-[#0F1A2E] shadow-soft-2 max-w-[720px] w-full p-0" style={nativeModalMax}>
               <ModalHeader className="flex-row items-center justify-between border-b border-outline-100 px-6 py-6 dark:border-[#2A3B52]">
                 <Heading size="md" className="min-w-0 flex-1 text-typography-900 dark:text-[#E8EBF0]">
                   {backupsVm?.name} · Backups
@@ -3104,7 +3107,7 @@ export default function VirtualMachinesScreen() {
           {/* Modal: Clonar VM */}
           <Modal isOpen={!!cloneVm} onClose={() => setCloneVm(null)}>
             <ModalBackdrop className="bg-background-950/60 dark:bg-black/70" />
-            <ModalContent className="rounded-2xl border border-outline-100 dark:border-[#2A3B52] bg-background-0 dark:bg-[#0F1A2E] shadow-soft-2">
+            <ModalContent className="rounded-2xl border border-outline-100 dark:border-[#2A3B52] bg-background-0 dark:bg-[#0F1A2E] shadow-soft-2" style={nativeModalMax}>
               <ModalHeader className="border-b border-outline-100 dark:border-[#2A3B52]">
                 <Heading size="md" className="text-typography-900 dark:text-[#E8EBF0]">
                   Clone VM
@@ -3190,7 +3193,7 @@ export default function VirtualMachinesScreen() {
           {/* Modal: Migrar VM */}
           <Modal isOpen={!!migrateVm} onClose={() => setMigrateVm(null)}>
             <ModalBackdrop className="bg-background-950/60 dark:bg-black/70" />
-            <ModalContent className="rounded-2xl border border-outline-100 dark:border-[#2A3B52] bg-background-0 dark:bg-[#0F1A2E] shadow-soft-2">
+            <ModalContent className="rounded-2xl border border-outline-100 dark:border-[#2A3B52] bg-background-0 dark:bg-[#0F1A2E] shadow-soft-2" style={nativeModalMax}>
               <ModalHeader className="border-b border-outline-100 dark:border-[#2A3B52]">
                 <Heading size="md" className="text-typography-900 dark:text-[#E8EBF0]">
                   Migrate VM
@@ -3292,7 +3295,7 @@ export default function VirtualMachinesScreen() {
           {/* Modal: Mover Disco */}
           <Modal isOpen={!!moveDiskVm} onClose={() => setMoveDiskVm(null)}>
             <ModalBackdrop className="bg-background-950/60 dark:bg-black/70" />
-            <ModalContent className="rounded-2xl border border-outline-100 dark:border-[#2A3B52] bg-background-0 dark:bg-[#0F1A2E] shadow-soft-2">
+            <ModalContent className="rounded-2xl border border-outline-100 dark:border-[#2A3B52] bg-background-0 dark:bg-[#0F1A2E] shadow-soft-2" style={nativeModalMax}>
               <ModalHeader className="border-b border-outline-100 dark:border-[#2A3B52]">
                 <Heading size="md" className="text-typography-900 dark:text-[#E8EBF0]">
                   Move Disk
@@ -3366,7 +3369,7 @@ export default function VirtualMachinesScreen() {
           {/* Modal: Manage VM Disks */}
           <Modal isOpen={!!manageVmDisksVm} onClose={() => setManageVmDisksVm(null)} size="lg">
             <ModalBackdrop className="bg-background-950/60 dark:bg-black/70" />
-            <ModalContent className="rounded-2xl border border-outline-100 dark:border-[#2A3B52] bg-background-0 dark:bg-[#0F1A2E] shadow-soft-2">
+            <ModalContent className="rounded-2xl border border-outline-100 dark:border-[#2A3B52] bg-background-0 dark:bg-[#0F1A2E] shadow-soft-2" style={nativeModalMax}>
               <ModalHeader className="border-b border-outline-100 dark:border-[#2A3B52]">
                 <Heading size="md" className="text-typography-900 dark:text-[#E8EBF0]">
                   Manage Vm Disks
@@ -3400,7 +3403,7 @@ export default function VirtualMachinesScreen() {
           {/* Modal: Backup VM */}
           <Modal isOpen={!!backupVm} onClose={() => setBackupVm(null)}>
             <ModalBackdrop className="bg-background-950/60 dark:bg-black/70" />
-            <ModalContent className="rounded-2xl border border-outline-100 dark:border-[#2A3B52] bg-background-0 dark:bg-[#0F1A2E] shadow-soft-2">
+            <ModalContent className="rounded-2xl border border-outline-100 dark:border-[#2A3B52] bg-background-0 dark:bg-[#0F1A2E] shadow-soft-2" style={nativeModalMax}>
               <ModalHeader className="border-b border-outline-100 dark:border-[#2A3B52]">
                 <Heading size="md" className="text-typography-900 dark:text-[#E8EBF0]">
                   Backup VM
@@ -3453,7 +3456,7 @@ export default function VirtualMachinesScreen() {
           {/* Modal: Change VNC Password */}
           <Modal isOpen={!!changeVncVm} onClose={() => setChangeVncVm(null)}>
             <ModalBackdrop className="bg-background-950/60 dark:bg-black/70" />
-            <ModalContent className="rounded-2xl border border-outline-100 dark:border-[#2A3B52] bg-background-0 dark:bg-[#0F1A2E] shadow-soft-2">
+            <ModalContent className="rounded-2xl border border-outline-100 dark:border-[#2A3B52] bg-background-0 dark:bg-[#0F1A2E] shadow-soft-2" style={nativeModalMax}>
               <ModalHeader className="border-b border-outline-100 dark:border-[#2A3B52]">
                 <Heading size="md" className="text-typography-900 dark:text-[#E8EBF0]">
                   Change VNC Password
@@ -3518,7 +3521,7 @@ export default function VirtualMachinesScreen() {
           {/* Modal: Add SSH Key */}
           <Modal isOpen={!!addSshKeyVm} onClose={() => setAddSshKeyVm(null)}>
             <ModalBackdrop className="bg-background-950/60 dark:bg-black/70" />
-            <ModalContent className="rounded-2xl border border-outline-100 dark:border-[#2A3B52] bg-background-0 dark:bg-[#0F1A2E] shadow-soft-2">
+            <ModalContent className="rounded-2xl border border-outline-100 dark:border-[#2A3B52] bg-background-0 dark:bg-[#0F1A2E] shadow-soft-2" style={nativeModalMax}>
               <ModalHeader className="border-b border-outline-100 dark:border-[#2A3B52]">
                 <Heading size="md" className="text-typography-900 dark:text-[#E8EBF0]">
                   Add SSH Key
@@ -3627,7 +3630,7 @@ export default function VirtualMachinesScreen() {
           {/* Modal: Update CPU XML */}
           <Modal isOpen={!!updateCpuVm} onClose={() => setUpdateCpuVm(null)}>
             <ModalBackdrop className="bg-background-950/60 dark:bg-black/70" />
-            <ModalContent className="rounded-2xl border border-outline-100 dark:border-[#2A3B52] bg-background-0 dark:bg-[#0F1A2E] shadow-soft-2">
+            <ModalContent className="rounded-2xl border border-outline-100 dark:border-[#2A3B52] bg-background-0 dark:bg-[#0F1A2E] shadow-soft-2" style={nativeModalMax}>
               <ModalHeader className="border-b border-outline-100 dark:border-[#2A3B52]">
                 <Heading size="md" className="text-typography-900 dark:text-[#E8EBF0]">
                   Update CPU XML
@@ -3696,7 +3699,7 @@ export default function VirtualMachinesScreen() {
           {/* Modal: Restore Backup */}
           <Modal isOpen={!!restoreVm} onClose={() => setRestoreVm(null)}>
             <ModalBackdrop />
-            <ModalContent className="rounded-lg shadow-lg">
+            <ModalContent className="rounded-lg shadow-lg" style={nativeModalMax}>
               <ModalHeader>
                 <Heading size="md" className="text-typography-900 dark:text-[#E8EBF0]">
                   Restore Backup

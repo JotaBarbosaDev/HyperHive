@@ -1,5 +1,5 @@
 import React from "react";
-import { ScrollView, RefreshControl, useColorScheme, Platform } from "react-native";
+import { ScrollView, RefreshControl, useColorScheme, Platform, Linking } from "react-native";
 import { Box } from "@/components/ui/box";
 import { Text } from "@/components/ui/text";
 import { Heading } from "@/components/ui/heading";
@@ -312,12 +312,13 @@ export default function BackupsScreen() {
       const url = await getBackupDownloadUrl(backup.id);
 
       // Para web, abre em nova aba para não interromper a aplicação
-      if (typeof window !== "undefined") {
+      if (Platform.OS === "web" && typeof window !== "undefined") {
         window.open(url, "_blank");
         showToastMessage("Download started");
       } else {
-        // Para mobile, você pode usar Linking ou outra solução
-        showToastMessage(`Download URL: ${url}`, "success");
+        // window.open does not exist on native; hand the URL to the system browser.
+        await Linking.openURL(url);
+        showToastMessage("Download started");
       }
     } catch (err) {
       console.error("Error getting download URL", err);
