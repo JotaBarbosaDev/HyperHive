@@ -32,6 +32,15 @@ import {
   type CoreIsolationStatus,
 } from "@/services/core-isolation";
 import type { CpuSocket } from "@/types/cpu-pinning";
+import {
+  addCoreBlocked,
+  countSelected,
+  fillSocket,
+  isolationLimits,
+  machineSelectionError,
+  socketSelectionError,
+  type SelectedBySocket,
+} from "@/utils/cpu-sockets";
 import { Cpu, RefreshCcw, Trash2 } from "lucide-react-native";
 
 export interface CoreIsolationModalProps {
@@ -40,8 +49,6 @@ export interface CoreIsolationModalProps {
   machineName: string;
   onUpdated?: (status: CoreIsolationStatus) => void;
 }
-
-type SelectedBySocket = Record<number, number[]>;
 
 const normalizeSelectedBySocket = (sockets: CpuSocket[], status?: CoreIsolationStatus | null): SelectedBySocket => {
   const next: SelectedBySocket = {};
@@ -128,7 +135,7 @@ export default function CoreIsolationModal({
             className="px-5 py-3 gap-3 shadow-soft-1 items-center flex-row"
             action={action}
           >
-            <VStack>
+            <VStack className="shrink">
               <ToastTitle size="sm">{title}</ToastTitle>
               {description ? <ToastDescription size="sm">{description}</ToastDescription> : null}
             </VStack>
@@ -185,17 +192,7 @@ export default function CoreIsolationModal({
     return map;
   }, [status]);
 
-  const getSocketLimit = React.useCallback(
-    (socket: CpuSocket) => {
-      const statusSocket = statusSocketMap.get(socket.socketId);
-      const fromStatus = statusSocket?.maxIsolatableCores;
-      if (typeof fromStatus === "number" && Number.isFinite(fromStatus) && fromStatus >= 0) {
-        return fromStatus;
-      }
-      return Math.floor(socket.cores.length / 2);
-    },
-    [statusSocketMap]
-  );
+  const limits = React.useMemo(() => isolationLimits(topologySockets, status), [topologySockets, status]);
 
   const hasExistingIsolation = React.useMemo(() => {
     if (!status) return false;
@@ -204,42 +201,11 @@ export default function CoreIsolationModal({
     return (status.sockets ?? []).some((socket) => (socket.isolatedCoreIndices?.length ?? 0) > 0);
   }, [status]);
 
-  const totalSelectedPhysicalCores = React.useMemo(() => {
-    return Object.values(selectedBySocket).reduce((sum, list) => sum + list.length, 0);
-  }, [selectedBySocket]);
-
-  const socketValidationErrors = React.useMemo(() => {
-    const entries = new Map<number, string>();
-
-    topologySockets.forEach((socket) => {
-      const selected = selectedBySocket[socket.socketId] ?? [];
-      const validIndices = new Set(socket.cores.map((core) => core.coreIndex));
-      const invalid = selected.find((coreIndex) => !validIndices.has(coreIndex));
-      if (invalid !== undefined) {
-        entries.set(
-          socket.socketId,
-          `Socket ${socket.socketId} contains an invalid core index (${invalid}).`
-        );
-        return;
-      }
-
-      const limit = getSocketLimit(socket);
-      if (selected.length > limit) {
-        entries.set(
-          socket.socketId,
-          `Socket ${socket.socketId} exceeds the limit (${selected.length}/${limit} selected).`
-        );
-      }
-    });
-
-    return entries;
-  }, [getSocketLimit, selectedBySocket, topologySockets]);
-
-  const validationError = React.useMemo(() => {
-    const first = socketValidationErrors.values().next();
-    if (!first.done) return first.value;
-    return null;
-  }, [socketValidationErrors]);
+  const totalSelectedPhysicalCores = countSelected(selectedBySocket);
+  const machineError = machineSelectionError(limits, selectedBySocket);
+  const hasSelectionError =
+    machineError !== null ||
+    topologySockets.some((socket) => socketSelectionError(limits, selectedBySocket, socket.socketId) !== null);
 
   const hasAnySelection = totalSelectedPhysicalCores > 0;
 
@@ -254,41 +220,22 @@ export default function CoreIsolationModal({
     };
   }, [selectedBySocket, topologySockets]);
 
-  const isSaveDisabled = loading || saving || Boolean(error) || Boolean(validationError) || !hasAnySelection;
+  const isSaveDisabled = loading || saving || Boolean(error) || hasSelectionError || !hasAnySelection;
 
-  const handleToggleCore = React.useCallback(
-    (socket: CpuSocket, coreIndex: number) => {
-      if (saving) return;
-      setSelectionNotice(null);
-      setSelectedBySocket((prev) => {
-        const current = prev[socket.socketId] ?? [];
-        const currentSet = new Set(current);
-        const isSelected = currentSet.has(coreIndex);
-        if (isSelected) {
-          currentSet.delete(coreIndex);
-          return {
-            ...prev,
-            [socket.socketId]: Array.from(currentSet).sort((a, b) => a - b),
-          };
-        }
-
-        const limit = getSocketLimit(socket);
-        if (currentSet.size >= limit) {
-          setSelectionNotice(
-            `Socket ${socket.socketId} cannot exceed ${limit} isolated physical core${limit === 1 ? "" : "s"} (50% max).`
-          );
-          return prev;
-        }
-
-        currentSet.add(coreIndex);
-        return {
-          ...prev,
-          [socket.socketId]: Array.from(currentSet).sort((a, b) => a - b),
-        };
-      });
-    },
-    [getSocketLimit, saving]
-  );
+  const handleToggleCore = (socketId: number, coreIndex: number) => {
+    if (saving) return;
+    const current = selectedBySocket[socketId] ?? [];
+    const isSelected = current.includes(coreIndex);
+    const blocked = isSelected ? null : addCoreBlocked(limits, selectedBySocket, socketId);
+    setSelectionNotice(blocked);
+    if (blocked) return;
+    setSelectedBySocket({
+      ...selectedBySocket,
+      [socketId]: isSelected
+        ? current.filter((index) => index !== coreIndex)
+        : [...current, coreIndex].sort((a, b) => a - b),
+    });
+  };
 
   const handleClearSocket = React.useCallback((socketId: number) => {
     if (saving) return;
@@ -299,22 +246,14 @@ export default function CoreIsolationModal({
     }));
   }, [saving]);
 
-  const handleFillSocketLimit = React.useCallback(
-    (socket: CpuSocket) => {
-      if (saving) return;
-      setSelectionNotice(null);
-      const limit = getSocketLimit(socket);
-      const sortedCoreIndices = [...socket.cores]
-        .map((core) => core.coreIndex)
-        .sort((a, b) => a - b)
-        .slice(0, limit);
-      setSelectedBySocket((prev) => ({
-        ...prev,
-        [socket.socketId]: sortedCoreIndices,
-      }));
-    },
-    [getSocketLimit, saving]
-  );
+  const handleFillSocket = (socketId: number) => {
+    if (saving) return;
+    setSelectionNotice(null);
+    setSelectedBySocket({
+      ...selectedBySocket,
+      [socketId]: fillSocket(limits, selectedBySocket, socketId),
+    });
+  };
 
   const syncFromResponse = React.useCallback(
     (nextStatus: CoreIsolationStatus) => {
@@ -463,7 +402,7 @@ export default function CoreIsolationModal({
                 ) : null}
 
                 <VStack className="gap-2">
-                  <HStack className="gap-2 flex-wrap">
+                  <HStack className="gap-2 flex-wrap web:flex-wrap">
                     <Badge variant="outline" className="rounded-lg border-outline-300 dark:border-[#243247]">
                       <BadgeText className="text-xs text-typography-600 dark:text-[#8A94A8]">
                         Configured CPUs: {status?.configuredCpus?.length ?? 0}
@@ -476,20 +415,22 @@ export default function CoreIsolationModal({
                     </Badge>
                     <Badge variant="outline" className="rounded-lg border-outline-300 dark:border-[#243247]">
                       <BadgeText className="text-xs text-typography-600 dark:text-[#8A94A8]">
-                        Selected physical cores: {totalSelectedPhysicalCores}
+                        {limits.total === null
+                          ? `Selected physical cores: ${totalSelectedPhysicalCores}`
+                          : `Selected: ${totalSelectedPhysicalCores} of ${limits.total} cores`}
                       </BadgeText>
                     </Badge>
                   </HStack>
                   <Text className="text-xs text-typography-500 dark:text-[#8A94A8]">
-                    Select physical cores per socket. Hyper-Threading siblings are isolated automatically by the host.
+                    Select physical cores to keep free for VMs. Hyper-Threading siblings are included. Changes need a host reboot.
                   </Text>
                 </VStack>
 
                 {selectionNotice ? (
                   <Text className="text-xs text-warning-600 dark:text-warning-400">{selectionNotice}</Text>
                 ) : null}
-                {validationError ? (
-                  <Text className="text-xs text-red-500">{validationError}</Text>
+                {machineError ? (
+                  <Text className="text-xs text-red-500">{machineError}</Text>
                 ) : null}
 
                 <VStack className="gap-4">
@@ -497,9 +438,10 @@ export default function CoreIsolationModal({
                     const selected = selectedBySocket[socket.socketId] ?? [];
                     const selectedSet = new Set(selected);
                     const statusSocket = statusSocketMap.get(socket.socketId);
-                    const limit = getSocketLimit(socket);
-                    const totalPhysical = statusSocket?.totalPhysicalCores ?? socket.cores.length;
-                    const socketError = socketValidationErrors.get(socket.socketId);
+                    const { max: limit, reserved } = limits.sockets[socket.socketId];
+                    const fill = fillSocket(limits, selectedBySocket, socket.socketId);
+                    const fillsWholeSocket = topologySockets.length > 1 && fill.length === socket.cores.length;
+                    const socketError = socketSelectionError(limits, selectedBySocket, socket.socketId);
 
                     return (
                       <Box
@@ -512,8 +454,13 @@ export default function CoreIsolationModal({
                               Socket {socket.socketId}
                             </Heading>
                             <Text className="text-xs text-typography-500 dark:text-[#8A94A8]">
-                              {selected.length}/{limit} physical cores selected (max 50% of {totalPhysical})
+                              {selected.length} selected, up to {limit} of {socket.cores.length} physical cores
                             </Text>
+                            {reserved.length > 0 ? (
+                              <Text className="text-xs text-typography-500 dark:text-[#8A94A8]">
+                                Core {reserved.join(", ")} always stays with the host.
+                              </Text>
+                            ) : null}
                             {statusSocket ? (
                               <Text className="text-xs text-typography-500 dark:text-[#8A94A8]">
                                 Current isolated cores:{" "}
@@ -531,10 +478,10 @@ export default function CoreIsolationModal({
                               size="sm"
                               variant="outline"
                               className="rounded-xl"
-                              onPress={() => handleFillSocketLimit(socket)}
-                              isDisabled={saving || limit === 0}
+                              onPress={() => handleFillSocket(socket.socketId)}
+                              isDisabled={saving || fill.length === 0}
                             >
-                              <ButtonText>Fill Max</ButtonText>
+                              <ButtonText>{fillsWholeSocket ? "Whole Socket" : "Fill Max"}</ButtonText>
                             </Button>
                             <Button
                               size="sm"
@@ -554,18 +501,24 @@ export default function CoreIsolationModal({
                             .sort((a, b) => a.coreIndex - b.coreIndex)
                             .map((core) => {
                               const isSelected = selectedSet.has(core.coreIndex);
+                              const isReserved = reserved.includes(core.coreIndex);
                               return (
                                 <Pressable
                                   key={`${socket.socketId}-${core.coreIndex}`}
-                                  onPress={() => handleToggleCore(socket, core.coreIndex)}
-                                  disabled={saving}
-                                  accessibilityRole="button"
-                                  accessibilityLabel={`Socket ${socket.socketId} core ${core.coreIndex}`}
+                                  onPress={() => handleToggleCore(socket.socketId, core.coreIndex)}
+                                  // A reserved core from an older configuration can still be deselected.
+                                  disabled={saving || (isReserved && !isSelected)}
+                                  accessibilityRole="checkbox"
+                                  accessibilityState={{ checked: isSelected, disabled: saving || (isReserved && !isSelected) }}
+                                  aria-checked={isSelected}
+                                  accessibilityLabel={`Socket ${socket.socketId} core ${core.coreIndex}${isReserved ? ", kept for the host" : ""}`}
                                 >
                                   <Box
                                     className={`w-14 h-12 web:w-16 web:h-14 rounded-lg border items-center justify-center px-1 ${isSelected
                                       ? "bg-[#2DD4BF]/20 border-[#2DD4BF] dark:bg-[#2DD4BF]/30 dark:border-[#2DD4BF]"
-                                      : "bg-background-0 dark:bg-[#121E31] border-outline-200 dark:border-[#2A3B52]"
+                                      : isReserved
+                                        ? "bg-background-100 dark:bg-[#0A1628] border-dashed border-outline-300 dark:border-[#2A3B52]"
+                                        : "bg-background-0 dark:bg-[#121E31] border-outline-200 dark:border-[#2A3B52]"
                                       }`}
                                   >
                                     <Text
@@ -576,7 +529,7 @@ export default function CoreIsolationModal({
                                         }`}
                                       style={{ userSelect: "none" }}
                                     >
-                                      {core.coreIndex}
+                                      {isSelected ? `✓ ${core.coreIndex}` : core.coreIndex}
                                     </Text>
                                     <Text
                                       selectable={false}
@@ -586,7 +539,7 @@ export default function CoreIsolationModal({
                                         }`}
                                       style={{ userSelect: "none" }}
                                     >
-                                      {core.siblings?.length ? `HT ${core.siblings.join("/")}` : "No HT"}
+                                      {isReserved ? "Host only" : core.siblings?.length ? `HT ${core.siblings.join("/")}` : "No HT"}
                                     </Text>
                                   </Box>
                                 </Pressable>
@@ -614,7 +567,7 @@ export default function CoreIsolationModal({
             <>
               <Divider className="bg-outline-100 dark:bg-[#1E2F47]" />
               <ModalFooter className="w-full pt-3">
-                <Box className="w-full flex-col gap-3 web:flex-row web:items-center">
+                <Box className="w-full flex-col gap-3 web:flex-row web:flex-wrap web:items-center">
                   {hasExistingIsolation ? (
                     <Button
                       variant="outline"

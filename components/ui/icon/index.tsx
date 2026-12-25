@@ -48,6 +48,7 @@ type IIConProps = Omit<IPrimitiveIcon &
   VariantProps<typeof iconStyle> &
   React.ComponentPropsWithoutRef<typeof UIIcon>, 'size'> & {
     size?: VariantProps<typeof iconStyle>['size'] | number;
+    strokeWidth?: number;
   };
 
 const Icon = React.forwardRef<React.ComponentRef<typeof UIIcon>, IIConProps>(

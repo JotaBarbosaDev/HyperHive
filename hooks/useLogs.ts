@@ -241,6 +241,9 @@ const parseLogsRecord = (message: unknown): Record<string, unknown> | null => {
   return null;
 };
 
+// Negative indexes keep live entry ids unique within a millisecond and apart from fetched ones.
+let liveSequence = 0;
+
 const buildLogEntryFromRecord = (record: Record<string, unknown>): LogEntry | null => {
   const type = typeof record.type === "string" ? record.type.trim().toLowerCase() : "";
   if (type !== "logs") {
@@ -272,7 +275,7 @@ const buildLogEntryFromRecord = (record: Record<string, unknown>): LogEntry | nu
       level: hintedLevel ?? record.level,
       content: contentCandidate,
     },
-    0
+    -++liveSequence
   );
 };
 
@@ -282,9 +285,11 @@ export function useLogs({token, limit = 200, level}: UseLogsOptions = {}) {
   const [isRefreshing, setIsRefreshing] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const isMountedRef = useRef(true);
+  const requestRef = useRef(0);
 
   const fetchLogs = useCallback(
     async (mode: FetchMode = "refresh") => {
+      const request = ++requestRef.current;
       if (!token) {
         if (!isMountedRef.current) return;
         if (mode === "initial") {
@@ -305,7 +310,7 @@ export function useLogs({token, limit = 200, level}: UseLogsOptions = {}) {
         console.log('Fetching logs with params:', {limit, level});
         const response = await listLogs({limit, level});
         console.log('Response received:', response?.length, 'logs');
-        if (!isMountedRef.current) return;
+        if (!isMountedRef.current || request !== requestRef.current) return;
         
         // Normalizar os dados recebidos
         const normalizedLogs = Array.isArray(response) 
@@ -318,17 +323,14 @@ export function useLogs({token, limit = 200, level}: UseLogsOptions = {}) {
         setLogs(ordered);
         setError(null);
       } catch (err) {
-        if (!isMountedRef.current) return;
+        if (!isMountedRef.current || request !== requestRef.current) return;
         const message =
           err instanceof Error ? err.message : "Unable to load logs.";
         setError(message);
       } finally {
-        if (!isMountedRef.current) return;
-        if (mode === "initial") {
-          setIsLoading(false);
-        } else {
-          setIsRefreshing(false);
-        }
+        if (!isMountedRef.current || request !== requestRef.current) return;
+        setIsLoading(false);
+        setIsRefreshing(false);
       }
     },
     [token, limit, level]

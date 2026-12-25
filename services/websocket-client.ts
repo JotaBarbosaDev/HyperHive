@@ -106,7 +106,7 @@ export const ensureHyperHiveWebsocket = async (options?: {
   }
 
   const wsUrl = buildWebsocketUrl(resolvedBaseUrl, resolvedToken);
-  console.info("[WS] Connecting to", wsUrl);
+  console.info("[WS] Connecting to", wsUrl.split("?")[0]);
 
   const socket = new WebSocketCtor(wsUrl);
   activeSocket = socket;

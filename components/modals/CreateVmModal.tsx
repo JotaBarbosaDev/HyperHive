@@ -180,10 +180,11 @@ export default function CreateVmModal({
       }
     };
 
-    if (showModal && (isoOptions.length === 0 && mountOptions.length === 0 || xmlTemplateOptions.length === 0)) {
+    // Reload on every open: the modal stays mounted, so cached ISOs, shares and hosts go stale.
+    if (showModal) {
       fetchOptions();
     }
-  }, [showModal, isoOptions.length, mountOptions.length, xmlTemplateOptions.length, toast]);
+  }, [showModal, toast]);
 
   const handleGetMutualCPUs = async () => {
     if (selectedSlaves.length === 0) {

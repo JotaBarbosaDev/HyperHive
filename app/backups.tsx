@@ -148,7 +148,8 @@ export default function BackupsScreen() {
       } catch (err) {
         console.error("Error fetching backups", err);
         const message = err instanceof Error ? err.message : "Unable to load backups.";
-        showToastMessage(message, "error");
+        // The 5s background poll must not stack a toast on every failure.
+        if (!silent) showToastMessage(message, "error");
       } finally {
         if (!silent) {
           setIsRefreshing(false);

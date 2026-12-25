@@ -431,14 +431,9 @@ export default function DashboardScreen() {
 
     console.log("[dashboard][tunedadm] loading profiles for machines:", machineNames);
 
-    const allowedMachines = new Set(machineNames);
+    // The picker loads a single machine, so the other machines' entries must be kept.
     setCpuProfilesLoadingByMachine((prev) => {
       const next = { ...prev };
-      for (const key of Object.keys(next)) {
-        if (!allowedMachines.has(key)) {
-          delete next[key];
-        }
-      }
       for (const machineName of machineNames) {
         next[machineName] = true;
       }
@@ -476,8 +471,8 @@ export default function DashboardScreen() {
       })
     );
 
-    setCpuProfilesByMachine(() => {
-      const next: Record<string, MachineCpuProfileState> = {};
+    setCpuProfilesByMachine((prev) => {
+      const next = { ...prev };
       for (const result of results) {
         next[result.machineName] = result.state;
       }
@@ -487,11 +482,6 @@ export default function DashboardScreen() {
 
     setCpuProfilesLoadingByMachine((prev) => {
       const next = { ...prev };
-      for (const key of Object.keys(next)) {
-        if (!allowedMachines.has(key)) {
-          delete next[key];
-        }
-      }
       for (const machineName of machineNames) {
         next[machineName] = false;
       }

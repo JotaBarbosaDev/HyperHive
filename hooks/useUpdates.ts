@@ -355,9 +355,14 @@ export function useUpdates({machineName, token}: UseUpdatesOptions = {}) {
   const [isRefreshing, setIsRefreshing] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const isMountedRef = useRef(true);
+  const requestRef = useRef(0);
+  const machineRef = useRef(machineName);
 
   const fetchUpdates = useCallback(
     async (mode: FetchMode = "refresh") => {
+      // A refresh captured before a machine switch must not replace the new machine's list.
+      if (machineRef.current !== machineName) return;
+      const request = ++requestRef.current;
       if (!token || !machineName) {
         if (!isMountedRef.current) return;
         setUpdates(null);
@@ -371,6 +376,9 @@ export function useUpdates({machineName, token}: UseUpdatesOptions = {}) {
       }
 
       if (mode === "initial") {
+        setUpdates(null);
+        setError(null);
+        setIsRefreshing(false);
         setIsLoading(true);
       } else {
         setIsRefreshing(true);
@@ -378,21 +386,18 @@ export function useUpdates({machineName, token}: UseUpdatesOptions = {}) {
 
       try {
         const payload = await getMachineUpdates(machineName);
-        if (!isMountedRef.current) return;
+        if (!isMountedRef.current || request !== requestRef.current) return;
         setUpdates(normalizeMachineUpdates(payload, machineName));
         setError(null);
       } catch (err) {
-        if (!isMountedRef.current) return;
+        if (!isMountedRef.current || request !== requestRef.current) return;
         const message =
           err instanceof Error ? err.message : "Unable to load updates.";
         setError(message);
       } finally {
-        if (!isMountedRef.current) return;
-        if (mode === "initial") {
-          setIsLoading(false);
-        } else {
-          setIsRefreshing(false);
-        }
+        if (!isMountedRef.current || request !== requestRef.current) return;
+        setIsLoading(false);
+        setIsRefreshing(false);
       }
     },
     [machineName, token]
@@ -400,11 +405,12 @@ export function useUpdates({machineName, token}: UseUpdatesOptions = {}) {
 
   useEffect(() => {
     isMountedRef.current = true;
+    machineRef.current = machineName;
     fetchUpdates("initial");
     return () => {
       isMountedRef.current = false;
     };
-  }, [fetchUpdates]);
+  }, [fetchUpdates, machineName]);
 
   const refresh = useCallback(() => fetchUpdates("refresh"), [fetchUpdates]);
 

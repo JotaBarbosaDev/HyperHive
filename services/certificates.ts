@@ -6,6 +6,7 @@ import {
   CreateManualCertificateResponse,
 } from "@/types/certificate";
 import type { DocumentPickerAsset } from "expo-document-picker";
+import { File } from "expo-file-system";
 import { Platform } from "react-native";
 import { apiFetch, setAuthToken, triggerUnauthorized } from "./api-client";
 import { loadApiBaseUrl, loadAuthToken } from "./auth-storage";
@@ -71,14 +72,8 @@ const appendDocumentAsset = async (
     return;
   }
 
-  formData.append(
-    field,
-    {
-      uri: asset.uri,
-      name: asset.name || "certificate.pem",
-      type: asset.mimeType || "application/octet-stream",
-    } as unknown as Blob
-  );
+  // Native fetch is expo/fetch, which rejects React Native's { uri, name, type } parts.
+  formData.append(field, new File(asset.uri) as unknown as Blob);
 };
 
 export async function createManualCertificate(

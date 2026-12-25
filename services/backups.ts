@@ -114,10 +114,12 @@ export async function useBackup(
 }
 
 export async function getBackupDownloadUrl(backupId: string | number) {
+  // Opened by the browser/OS, which sends no Authorization header.
+  const token = await resolveToken();
   const baseUrl = await ensureApiBaseUrl();
   const normalizedBase = baseUrl.replace(/\/+$/, "");
   const encodedId = encodeURIComponent(String(backupId));
-  return `${normalizedBase}/virsh/downloadbackup/${encodedId}`;
+  return `${normalizedBase}/virsh/downloadbackup/${encodedId}?token=${encodeURIComponent(token)}`;
 }
 
 const parseBackupDate = (value: unknown): Date => {

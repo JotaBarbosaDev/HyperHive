@@ -6,6 +6,8 @@ export type CoreIsolationSocketStatus = {
   totalPhysicalCores: number;
   maxIsolatableCores: number;
   isolatedCoreIndices: number[];
+  /** Always kept for the host; missing on older servers. */
+  reservedCoreIndices?: number[];
 };
 
 export type CoreIsolationStatus = {
@@ -19,6 +21,8 @@ export type CoreIsolationStatus = {
   configuredCpus: number[];
   activeCpus: number[];
   sockets: CoreIsolationSocketStatus[];
+  /** Limit across all sockets; 0 or missing on older servers. */
+  maxIsolatableCoresTotal?: number;
 };
 
 export type CoreIsolationSocketPayload = {

@@ -16,7 +16,7 @@ for (const name of ["box", "text", "heading", "vstack", "hstack"]) {
   const exportName = { box: "Box", text: "Text", heading: "Heading", vstack: "VStack", hstack: "HStack" }[name];
   jest.doMock(`../components/ui/${name}`, () => ({ [exportName]: mockElement }));
 }
-jest.doMock("react-native", () => ({ Platform: { OS: "web" }, ScrollView: mockElement, RefreshControl: () => null }));
+jest.doMock("react-native", () => ({ Platform: { OS: "web" }, ScrollView: mockElement, RefreshControl: () => null, useWindowDimensions: () => ({ width: 1200, height: 800 }) }));
 jest.doMock("../components/ui/button", () => ({
   Button: ({ onPress, isDisabled, accessibilityLabel, children }) => <button onClick={onPress} disabled={isDisabled} aria-label={accessibilityLabel}>{children}</button>,
   ButtonText: mockElement, ButtonIcon: () => null, ButtonSpinner: () => null,

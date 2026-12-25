@@ -170,15 +170,16 @@ export default function AutoBackupsScreen() {
             m.NfsShare.Name || m.NfsShare.Target || m.NfsShare.FolderPath || `NFS #${m.NfsShare.Id}`;
         });
         setNfsShares(mapped);
-        if (formNfsShare == null && Object.keys(mapped).length) {
+        // Functional updates: depending on the form values would reload the page on every selection.
+        if (Object.keys(mapped).length) {
           const first = Number(Object.keys(mapped)[0]);
-          setFormNfsShare(first);
+          setFormNfsShare((current) => current ?? first);
         }
       }
       if (Array.isArray(vms)) {
         setVmOptions(vms);
-        if (!formVm && vms.length) {
-          setFormVm(vms[0].name);
+        if (vms.length) {
+          setFormVm((current) => current || vms[0].name);
         }
       }
     } catch (err) {
@@ -188,7 +189,7 @@ export default function AutoBackupsScreen() {
     } finally {
       setLoadingOptions(false);
     }
-  }, [formNfsShare, formVm, showToastMessage]);
+  }, [showToastMessage]);
 
   const refreshSchedules = React.useCallback(
     async (showMessage = false, mode: "initial" | "refresh" = "refresh") => {
@@ -237,6 +238,12 @@ export default function AutoBackupsScreen() {
     setFormNfsShare(nfsShares ? Number(Object.keys(nfsShares)[0]) || null : null);
     setFormRetention("");
     setEditSchedule(null);
+  };
+
+  const openCreate = () => {
+    // A cancelled edit leaves its schedule selected; saving would overwrite it.
+    if (editSchedule) resetForm();
+    setShowCreateModal(true);
   };
 
   const handleFrequencyChange = (value: string) => {
@@ -457,7 +464,7 @@ export default function AutoBackupsScreen() {
             <Box className="hidden web:flex">
               <Button
                 className={`rounded-xl px-4 ${primaryButtonClass}`}
-                onPress={() => setShowCreateModal(true)}
+                onPress={openCreate}
               >
                 <ButtonIcon
                   as={Plus}
@@ -494,7 +501,7 @@ export default function AutoBackupsScreen() {
             <Button
               size="md"
               className={`rounded-xl ${primaryButtonClass}`}
-              onPress={() => setShowCreateModal(true)}
+              onPress={openCreate}
               disabled={loading || refreshing}
             >
               <ButtonIcon

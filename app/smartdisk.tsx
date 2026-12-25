@@ -191,6 +191,7 @@ export default function SmartDiskScreen() {
   const [retiredOpen, setRetiredOpen] = React.useState(false);
   const [deviceOptions, setDeviceOptions] = React.useState<string[]>([]);
   const deviceListRef = React.useRef<string[]>([]);
+  const machineRef = React.useRef("");
   const [deviceMeta, setDeviceMeta] = React.useState<Record<string, string>>({});
   const [schedules, setSchedules] = React.useState<SmartDiskSchedule[]>([]);
   const [selfProgress, setSelfProgress] = React.useState<Record<string, SmartDiskSelfTestProgress>>({});
@@ -288,6 +289,7 @@ export default function SmartDiskScreen() {
             })
           );
           const progressMap: Record<string, SmartDiskSelfTestProgress> = {};
+          if (machineRef.current !== selectedMachine) return;
           progressResults.forEach((item, idx) => {
             if (!item) return;
             const key = item.device || list[idx];
@@ -300,6 +302,7 @@ export default function SmartDiskScreen() {
       }
       try {
         const reallocList = await getRealloc(selectedMachine);
+        if (machineRef.current !== selectedMachine) return;
         const reallocMap: Record<string, SmartDiskReallocStatus> = {};
         (Array.isArray(reallocList) ? reallocList : []).forEach((r) => {
           if (r?.device) reallocMap[r.device] = r;
@@ -347,6 +350,7 @@ export default function SmartDiskScreen() {
           // Disk health is optional: an older master or a disabled feature just shows "No SMART data".
           listDiskHealth("all").catch(() => null),
         ]);
+        if (machineRef.current !== selectedMachine) return;
         setDiskHealth(healthResp);
         const meta = buildDeviceMeta(Array.isArray(rawDevices) ? rawDevices : []);
         setDeviceMeta(meta);
@@ -368,6 +372,7 @@ export default function SmartDiskScreen() {
             return { device: dev } as SmartDiskDevice;
           })
         );
+        if (machineRef.current !== selectedMachine) return;
         const parsedDisks = deviceList.map((dev, idx) => {
           const item = smartResults[idx];
           const base = { device: dev, model: meta[dev] } as SmartDiskDevice;
@@ -400,6 +405,16 @@ export default function SmartDiskScreen() {
 
   React.useEffect(() => {
     if (selectedMachine) {
+      if (machineRef.current !== selectedMachine) {
+        machineRef.current = selectedMachine;
+        // Device names repeat across hosts; a wipe must only target a disk listed for this one.
+        deviceListRef.current = [];
+        setDisks([]);
+        setDeviceOptions([]);
+        setSchedules([]);
+        setSelfProgress({});
+        setReallocStatuses({});
+      }
       loadData();
     }
   }, [selectedMachine, loadData]);

@@ -152,6 +152,7 @@ export default function BtrfsAutomaticMountsScreen() {
     }
   }, [selectedMachine, showToast]);
 
+  const machineRef = React.useRef(selectedMachine);
   const loadData = React.useCallback(
     async (mode: "full" | "refresh" = "full") => {
       if (!selectedMachine) return;
@@ -162,6 +163,7 @@ export default function BtrfsAutomaticMountsScreen() {
           listAutomaticMounts(selectedMachine),
           listRaids(selectedMachine),
         ]);
+        if (machineRef.current !== selectedMachine) return;
         setAutoMounts(Array.isArray(auto) ? auto : []);
         setRaids(Array.isArray(raidList) ? raidList : []);
       } catch (err) {
@@ -181,6 +183,14 @@ export default function BtrfsAutomaticMountsScreen() {
 
   React.useEffect(() => {
     if (selectedMachine) {
+      if (machineRef.current !== selectedMachine) {
+        machineRef.current = selectedMachine;
+        // A rule for this host must not reuse another host's RAID or path.
+        setFormRaid("");
+        setFormMountPoint("");
+        setAutoMounts([]);
+        setRaids([]);
+      }
       loadData("full");
     }
   }, [selectedMachine, loadData]);

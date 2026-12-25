@@ -109,13 +109,15 @@ test("HH Support is top-level and expands workspaces and Apps with status and ta
   await act(async () => root.render(<AppSidebar {...props} />));
   await click("Logs"); expect(mockReplace).toHaveBeenLastCalledWith("/logs");
   expect(container.querySelector('[aria-label="HH Support"]')).not.toBeNull();
-  await click("HH Support"); expect(mockReplace).toHaveBeenLastCalledWith("/support");
+  // Parents only expand; the page opens when an App is picked.
+  await click("HH Support"); expect(mockReplace).toHaveBeenLastCalledWith("/logs");
   expect(container.textContent).toContain("VM telemetry"); expect(container.textContent).toContain("Docker PC");
   await click("VM telemetry");
   const app = container.querySelector('[aria-label="Worker A: online, healthy. Tags: production, api"]');
   expect(app).not.toBeNull(); expect(app.textContent).toContain("production");
   expect(app.querySelector('[style*="background-color: rgb(45, 212, 191)"]')).not.toBeNull();
   await act(async () => app.click());
+  expect(mockReplace).toHaveBeenLastCalledWith("/support");
   expect(useSupportNavigation.getState()).toMatchObject({ tabId: "vms", selectedId: "app-a" });
   await click("Docker PC"); expect(container.querySelector('[aria-label="Worker B: offline, unhealthy. Tags: production, api"]')).not.toBeNull();
   expect(container.querySelector('[aria-label="Worker A: online, healthy. Tags: production, api"]')).not.toBeNull();
@@ -157,7 +159,8 @@ test("settings dismissal returns focus and leaves phone navigation open", async 
   expect(props.onClose).not.toHaveBeenCalled();
   const close = container.querySelector('[aria-label="Close settings"]');
   await act(async () => close.click());
-  await act(async () => jest.runAllTimers());
+  // The sidebar polls on an interval, so only advance past the focus-restore delay.
+  await act(async () => jest.advanceTimersByTime(300));
   expect(document.activeElement.getAttribute("aria-label")).toBe("Settings");
   container.remove();
 });

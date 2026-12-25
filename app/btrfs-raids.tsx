@@ -117,6 +117,27 @@ const numberFromInput = (val: string) => {
 
 const isRaidActive = (raid: BtrfsRaid) => raid.mounted !== false;
 
+// Module level: defined inside the screen it would remount on every poll and close the open list.
+const CompressionSelect = ({ value, onChange }: { value: string; onChange: (val: string) => void }) => (
+  <Select selectedValue={value} onValueChange={onChange}>
+    <SelectTrigger className="min-w-[170px]">
+      <SelectInput placeholder="Compression" value={getCompressionLabel(value)} />
+      <SelectIcon as={ChevronDownIcon} />
+    </SelectTrigger>
+    <SelectPortal>
+      <SelectBackdrop />
+      <SelectContent>
+        <SelectDragIndicatorWrapper>
+          <SelectDragIndicator />
+        </SelectDragIndicatorWrapper>
+        {COMPRESSION_OPTIONS.map((opt) => (
+          <SelectItem key={opt.value || "none"} label={`${opt.label}${opt.description ? ` • ${opt.description}` : ""}`} value={opt.value} />
+        ))}
+      </SelectContent>
+    </SelectPortal>
+  </Select>
+);
+
 export default function BtrfsRaidsScreen() {
   const toast = useToast();
   const router = useRouter();
@@ -221,6 +242,7 @@ export default function BtrfsRaidsScreen() {
     }
   }, [selectedMachine, showToast]);
 
+  const machineRef = React.useRef(selectedMachine);
   const loadData = React.useCallback(
     async (mode: "full" | "refresh" | "silent" = "full") => {
       if (!selectedMachine) return;
@@ -233,6 +255,7 @@ export default function BtrfsRaidsScreen() {
           listRaids(selectedMachine),
           listAutomaticMounts(selectedMachine),
         ]);
+        if (machineRef.current !== selectedMachine) return;
         setDisks(Array.isArray(allDisks) ? allDisks : []);
         setFreeDisks(Array.isArray(free) ? free : []);
         setRaids(Array.isArray(raidList) ? raidList : []);
@@ -254,6 +277,15 @@ export default function BtrfsRaidsScreen() {
 
   React.useEffect(() => {
     if (selectedMachine) {
+      if (machineRef.current !== selectedMachine) {
+        machineRef.current = selectedMachine;
+        // Device names repeat across hosts; never carry a selection over.
+        setSelectedDisks(new Set());
+        setDisks([]);
+        setFreeDisks([]);
+        setRaids([]);
+        setAutoMounts([]);
+      }
       loadData();
     }
   }, [selectedMachine, loadData]);
@@ -509,26 +541,6 @@ export default function BtrfsRaidsScreen() {
       </HStack>
     );
   };
-
-  const CompressionSelect = ({ value, onChange }: { value: string; onChange: (val: string) => void }) => (
-    <Select selectedValue={value} onValueChange={onChange}>
-      <SelectTrigger className="min-w-[170px]">
-        <SelectInput placeholder="Compression" value={getCompressionLabel(value)} />
-        <SelectIcon as={ChevronDownIcon} />
-      </SelectTrigger>
-      <SelectPortal>
-        <SelectBackdrop />
-        <SelectContent>
-          <SelectDragIndicatorWrapper>
-            <SelectDragIndicator />
-          </SelectDragIndicatorWrapper>
-          {COMPRESSION_OPTIONS.map((opt) => (
-            <SelectItem key={opt.value || "none"} label={`${opt.label}${opt.description ? ` • ${opt.description}` : ""}`} value={opt.value} />
-          ))}
-        </SelectContent>
-      </SelectPortal>
-    </Select>
-  );
 
   const RaidTabButton = ({ tab }: { tab: RaidTab }) => {
     const active = raidTab === tab;

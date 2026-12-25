@@ -40,9 +40,9 @@ import {
   loadApiBaseUrl,
   loadAuthToken,
 } from "@/services/auth-storage";
-import { ApiError, getAuthToken, onApiResult, onUnauthorized, setAuthToken } from "@/services/api-client";
+import { ApiError, getAuthToken, onApiResult, onAuthTokenChange, onUnauthorized, setAuthToken } from "@/services/api-client";
 import { listMachines } from "@/services/hyperhive";
-import { ensureHyperHiveWebsocket, getActiveHyperHiveWebsocket } from "@/services/websocket-client";
+import { disconnectHyperHiveWebsocket, ensureHyperHiveWebsocket, getActiveHyperHiveWebsocket } from "@/services/websocket-client";
 import { AppThemeProvider } from "@/hooks/useAppTheme";
 import { SelectedMachineProvider } from "@/hooks/useSelectedMachine";
 import { ThemePreference, loadThemePreference, saveThemePreference } from "@/services/theme-preference";
@@ -490,6 +490,11 @@ function RootLayoutNav() {
       }
     };
   }, []);
+
+  // Every sign-out path clears the token; the socket is authenticated with the old one.
+  useEffect(() => onAuthTokenChange(() => {
+    if (!getAuthToken()) disconnectHyperHiveWebsocket();
+  }), []);
 
   useEffect(() => {
     const unsubscribe = onUnauthorized(() => {

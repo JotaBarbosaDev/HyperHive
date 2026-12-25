@@ -977,11 +977,17 @@ export default function VirtualMachinesScreen() {
     [consoleOptionsVm, showToastMessage]
   );
 
+  const vmFetchSeqRef = React.useRef(0);
+  const vmAppliedSeqRef = React.useRef(0);
   const fetchAndSetVms = React.useCallback(async () => {
+    const seq = ++vmFetchSeqRef.current;
     const data = await getAllVMs().catch((error) => {
       setInventoryError(error instanceof Error ? error.message : "Could not load the VM inventory.");
       throw error;
     });
+    // A slow poll must not overwrite the list from a request started after it.
+    if (seq < vmAppliedSeqRef.current) return data;
+    vmAppliedSeqRef.current = seq;
     setInventoryError(null);
     const vmArray = Array.isArray(data) ? data : [];
     setVms(vmArray.map(mapVirtualMachineToVM));
@@ -2949,15 +2955,8 @@ export default function VirtualMachinesScreen() {
                             : type === "restart"
                               ? "restart"
                               : "pause";
-                      const shouldCloseImmediately =
-                        type === "shutdown" || type === "restart" || type === "pause";
-                      if (shouldCloseImmediately) {
-                        setConfirmAction(null);
-                        void handleVmAction(vm.name, action);
-                        return;
-                      }
-                      await handleVmAction(vm.name, action);
                       setConfirmAction(null);
+                      void handleVmAction(vm.name, action);
                     }
                   }}
                   className={`rounded-xl px-4 py-2 ${primaryButtonClass}`}
@@ -4253,7 +4252,7 @@ export default function VirtualMachinesScreen() {
                   <Pressable
                     onPress={() => {
                       if (!selectedVm) return;
-                      handleVmAction(selectedVm.name, "force-shutdown");
+                      setConfirmAction({ type: "force-shutdown", vm: selectedVm });
                       setShowActionsheet(false);
                     }}
                     className="px-3 py-3 hover:bg-orange-50 dark:hover:bg-orange-900/20 rounded-md"
@@ -4604,7 +4603,7 @@ export default function VirtualMachinesScreen() {
                 <ActionsheetItem
                   onPress={() => {
                     if (!selectedVm) return;
-                    handleVmAction(selectedVm.name, "force-shutdown");
+                    setConfirmAction({ type: "force-shutdown", vm: selectedVm });
                     setShowActionsheet(false);
                   }}
                 >

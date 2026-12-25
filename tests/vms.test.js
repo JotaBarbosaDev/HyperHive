@@ -34,6 +34,7 @@ jest.mock("expo-haptics", () => ({selectionAsync:jest.fn()}));
 jest.mock("../components/modals/CreateVmModal", () => () => null);
 jest.mock("../components/modals/ImportVmModal", () => () => null);
 jest.mock("../components/modals/CpuPinningModal", () => () => null);
+jest.mock("../components/modals/VmBackupTimeline", () => ({__esModule:true,default:() => null,VmBackupTimeline:() => null}));
 jest.mock("../services/websocket-client", () => ({ensureHyperHiveWebsocket:jest.fn(async()=>{}),subscribeToHyperHiveWebsocket:jest.fn(()=>jest.fn())}));
 jest.mock("../services/hyperhive", () => ({listMounts:jest.fn(async()=>[]),getCpuInfo:jest.fn(async()=>({cores:[]})),getMemInfo:jest.fn(async()=>({}))}));
 jest.mock("../services/xml-templates-client", () => ({listXmlTemplates:jest.fn(async()=>[])}));
@@ -177,4 +178,15 @@ it("shows and copies the complete disk path and all reported addresses", async (
  expect(dialog.textContent).toContain("Open console");
  await click("Copy disk path");
  expect(require("expo-clipboard").setStringAsync).toHaveBeenCalledWith(path);
+});
+
+it("ignores a slow VM list that answers after a newer one", async () => {
+ let resolveSlow;
+ api.getAllVMs.mockReset().mockImplementationOnce(() => new Promise(resolve => {resolveSlow=resolve;})).mockResolvedValue([fixture("newer","slave-a",1)]);
+ await render();
+ await act(async()=>jest.advanceTimersByTime(10000));
+ expect(container.textContent).toContain("newer");
+ await act(async()=>resolveSlow([fixture("stale","slave-a",1)]));
+ expect(container.textContent).toContain("newer");
+ expect(container.textContent).not.toContain("stale");
 });

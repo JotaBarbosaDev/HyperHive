@@ -48,6 +48,20 @@ export async function setCpuPinning(
 }
 
 /**
+ * POST /virsh/dedicatesocket/:vm_name
+ * Gives a shut-off VM every isolated core of one socket.
+ */
+export async function dedicateSocket(vmName: string, socketId: number): Promise<void> {
+  const authToken = await resolveToken();
+  const encoded = encodeURIComponent(vmName);
+  await apiFetch<void>(`/virsh/dedicatesocket/${encoded}`, {
+    method: "POST",
+    token: authToken,
+    body: { socket_id: socketId },
+  });
+}
+
+/**
  * DELETE /virsh/cpupinning/:vm_name
  * Removes all CPU pinning from a VM.
  */

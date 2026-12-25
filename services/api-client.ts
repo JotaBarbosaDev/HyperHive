@@ -159,7 +159,8 @@ export async function apiFetch<T = unknown>(
       signal,
     });
   } catch (networkErr) {
-    const isAbort = networkErr instanceof DOMException && networkErr.name === "AbortError";
+    // Native fetch (expo/fetch) rejects an abort with a FetchError, not an AbortError.
+    const isAbort = signal?.aborted || (networkErr as { name?: string } | null)?.name === "AbortError";
     if (!isAbort) {
       console.error("[API ERROR]", method, requestPath, networkErr);
       const networkMessage = networkErr instanceof Error ? networkErr.message : undefined;

@@ -101,10 +101,8 @@ export default function ImportVmModal({ showModal, setShowModal, onSuccess }: Im
   }, [xmlTemplateId, xmlTemplateOptions]);
 
   useEffect(() => {
+    // Reload on every open: the modal stays mounted, so cached shares and hosts go stale.
     if (!showModal) {
-      return;
-    }
-    if (slaveOptions.length > 0 && mountOptions.length > 0 && xmlTemplateOptions.length > 0) {
       return;
     }
     const fetchOptions = async () => {
@@ -138,7 +136,7 @@ export default function ImportVmModal({ showModal, setShowModal, onSuccess }: Im
     };
 
     fetchOptions();
-  }, [showModal, slaveOptions.length, mountOptions.length, xmlTemplateOptions.length, toast]);
+  }, [showModal, toast]);
 
   const handleGetMutualCPUs = async () => {
     if (selectedSlaves.length === 0) {

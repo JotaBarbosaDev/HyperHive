@@ -47,10 +47,20 @@ import {
   getCpuTopology,
   getCpuPinning,
   setCpuPinning,
+  dedicateSocket,
   removeCpuPinning,
 } from "@/services/cpu-pinning";
 import type { CpuSocket, CpuCore, CpuPinningInfo } from "@/types/cpu-pinning";
+import { socketOffer } from "@/utils/cpu-sockets";
 import { ConfirmDialog } from "@/components/modals/ConfirmDialog";
+
+const NUMA_LABELS: Record<string, string> = {
+  available: "Available. A dedicated VM keeps its memory on its own CPU.",
+  off: "Off in this machine's BIOS, or not reported.",
+  not_needed: "Not needed. This machine has one CPU socket.",
+};
+
+const formatGb = (mb: number) => `${(mb / 1024).toFixed(1)} GB`;
 
 // ─── Props ──────────────────────────────────────────────────────────────────────
 
@@ -100,6 +110,8 @@ export default function CpuPinningModal({
   const [coreEnd, setCoreEnd] = useState<string>("");
 
   const [showRemoveConfirm, setShowRemoveConfirm] = useState(false);
+  const [numaStatus, setNumaStatus] = useState("");
+  const [dedicateTarget, setDedicateTarget] = useState<CpuSocket | null>(null);
 
   // ── Fetch data on open ──────────────────────────────────────────────────────
 
@@ -114,14 +126,16 @@ export default function CpuPinningModal({
 
       const topologySockets = topology?.sockets ?? [];
       setSockets(topologySockets);
+      setNumaStatus(topology?.numaStatus ?? "");
       setPinning(pinningInfo);
 
       // Pre-fill from existing pinning
       if (pinningInfo?.hasPinning) {
         setSelectedSocketId(pinningInfo.socketId);
         setHyperThreading(pinningInfo.hyperThreading);
-        setCoreStart(String(pinningInfo.rangeStart));
-        setCoreEnd(String(pinningInfo.rangeEnd));
+        // A dedicated VM has no manual range: keep the form empty so saving one is deliberate.
+        setCoreStart(pinningInfo.socketDedicated ? "" : String(pinningInfo.rangeStart));
+        setCoreEnd(pinningInfo.socketDedicated ? "" : String(pinningInfo.rangeEnd));
       } else {
         // Defaults
         setSelectedSocketId(topologySockets.length > 0 ? topologySockets[0].socketId : null);
@@ -151,6 +165,7 @@ export default function CpuPinningModal({
       setLoading(true);
       setSaving(false);
       setShowRemoveConfirm(false);
+      setDedicateTarget(null);
     }
   }, [isOpen, fetchData]);
 
@@ -173,6 +188,12 @@ export default function CpuPinningModal({
   const parsedEnd = parseInt(coreEnd, 10);
 
   const maxCoreIndex = totalRealCores > 0 ? totalRealCores - 1 : 0;
+
+  // Empty numaStatus means an older host agent, which cannot dedicate sockets.
+  const canDedicate = sockets.length > 1 && numaStatus !== "";
+  const isDedicated = Boolean(pinning?.hasPinning && pinning.socketDedicated);
+  const memoryNodeset = pinning?.memoryNodeset ?? "";
+  const targetOffer = dedicateTarget ? socketOffer(dedicateTarget, vmName) : null;
 
   // ── Validation ──────────────────────────────────────────────────────────────
 
@@ -205,7 +226,7 @@ export default function CpuPinningModal({
             className="px-5 py-3 gap-3 shadow-soft-1 items-center flex-row"
             action={action}
           >
-            <VStack>
+            <VStack className="shrink">
               <ToastTitle size="sm">{title}</ToastTitle>
               {description ? <ToastDescription size="sm">{description}</ToastDescription> : null}
             </VStack>
@@ -246,6 +267,24 @@ export default function CpuPinningModal({
     showToast,
     onClose,
   ]);
+
+  const handleDedicate = async () => {
+    if (!dedicateTarget || saving) return;
+    const { socketId } = dedicateTarget;
+    setDedicateTarget(null);
+    setSaving(true);
+    try {
+      await dedicateSocket(vmName, socketId);
+      showToast("Socket dedicated", `Socket ${socketId} is used from the next VM start.`);
+      onClose();
+    } catch (err) {
+      console.error("Error dedicating socket:", err);
+      const msg = err instanceof Error ? err.message : "Failed to dedicate the socket.";
+      showToast("Error dedicating socket", msg, "error");
+    } finally {
+      setSaving(false);
+    }
+  };
 
   const handleRemovePinning = useCallback(async () => {
     setSaving(true);
@@ -398,10 +437,94 @@ export default function CpuPinningModal({
                         action="success"
                         className="rounded-lg"
                       >
-                        <BadgeText className="text-xs">Pinned</BadgeText>
+                        <BadgeText className="text-xs">{isDedicated ? "Dedicated" : "Pinned"}</BadgeText>
                       </Badge>
                     )}
                   </HStack>
+
+                  {isDedicated || memoryNodeset ? (
+                    <Text className="text-xs text-typography-500 dark:text-[#8A94A8]">
+                      {isDedicated ? `This VM owns the isolated cores of socket ${pinning?.socketId}. ` : ""}
+                      {memoryNodeset
+                        ? `Its memory is bound to NUMA node ${memoryNodeset}.`
+                        : "Its memory is not bound to that CPU."}
+                    </Text>
+                  ) : null}
+                  {numaStatus ? (
+                    <Text className="text-xs text-typography-500 dark:text-[#8A94A8]">
+                      <Text className="font-semibold text-xs text-typography-900 dark:text-[#E8EBF0]">NUMA:</Text>{" "}
+                      {NUMA_LABELS[numaStatus] ?? numaStatus}
+                    </Text>
+                  ) : null}
+
+                  {/* ─ Dedicate a socket ─ */}
+                  {canDedicate ? (
+                    <VStack className="gap-3">
+                      <VStack className="gap-1">
+                        <Heading size="sm" className="text-typography-900 dark:text-[#E8EBF0]">
+                          Dedicate a socket
+                        </Heading>
+                        <Text className="text-xs text-typography-500 dark:text-[#8A94A8]">
+                          Gives this VM every isolated core of one CPU. Shut the VM down first.
+                        </Text>
+                      </VStack>
+                      {sockets.map((socket) => {
+                        const offer = socketOffer(socket, vmName);
+                        const isOwned = isDedicated && pinning?.socketId === socket.socketId;
+                        // Re-dedicating an owned socket is only useful to add a missing memory binding.
+                        const blockedReason =
+                          isOwned && (memoryNodeset || numaStatus !== "available")
+                            ? "Already dedicated to this VM."
+                            : offer.blockedReason;
+                        return (
+                          <Box
+                            key={socket.socketId}
+                            className="rounded-2xl border border-outline-200 dark:border-[#243247] bg-background-50 dark:bg-[#0E1A2B] p-3"
+                          >
+                            <VStack className="gap-1">
+                              <Heading size="sm" className="text-typography-900 dark:text-[#E8EBF0]">
+                                Socket {socket.socketId}
+                              </Heading>
+                              <Text className="text-xs text-typography-500 dark:text-[#8A94A8]">
+                                VM gets: {offer.cores} cores / {offer.threads} threads (socket has {socket.cores.length} cores)
+                              </Text>
+                              {offer.memory ? (
+                                <Text className="text-xs text-typography-500 dark:text-[#8A94A8]">
+                                  RAM: {formatGb(offer.memory.availableMb)} available of {formatGb(offer.memory.totalMb)}
+                                </Text>
+                              ) : null}
+                              <Text className="text-xs text-typography-500 dark:text-[#8A94A8]">
+                                Other VMs pinned here: {offer.otherVms.join(", ") || "none"}
+                              </Text>
+                              {blockedReason ? (
+                                <Text className="text-xs text-warning-600 dark:text-warning-400">{blockedReason}</Text>
+                              ) : null}
+                            </VStack>
+                            <Button
+                              size="sm"
+                              variant="outline"
+                              className="rounded-xl mt-3 self-start"
+                              onPress={() => setDedicateTarget(socket)}
+                              isDisabled={saving || blockedReason !== null}
+                              accessibilityLabel={`Dedicate socket ${socket.socketId}`}
+                            >
+                              <ButtonText>Dedicate Socket</ButtonText>
+                            </Button>
+                          </Box>
+                        );
+                      })}
+                      <Divider className="bg-outline-100 dark:bg-[#1E2F47]" />
+                      <Heading size="sm" className="text-typography-900 dark:text-[#E8EBF0]">
+                        Or pin a core range
+                      </Heading>
+                    </VStack>
+                  ) : null}
+                  {isDedicated || memoryNodeset ? (
+                    <Text className="text-xs text-warning-600 dark:text-warning-400">
+                      Saving a range replaces the {isDedicated ? "dedicated socket" : "current pinning"}
+                      {memoryNodeset ? " and removes the memory binding" : ""}.
+                    </Text>
+                  ) : null}
 
                   {/* ─ Socket select ─ */}
                   <FormControl>
@@ -605,7 +728,7 @@ export default function CpuPinningModal({
             <>
               <Divider className="bg-outline-100 dark:bg-[#1E2F47]" />
               <ModalFooter className="w-full pt-3">
-                <Box className="w-full flex-col gap-3 web:flex-row web:items-center">
+                <Box className="w-full flex-col gap-3 web:flex-row web:flex-wrap web:items-center">
                   {/* Remove pinning — only if currently pinned */}
                   {pinning?.hasPinning && (
                     <Button
@@ -636,7 +759,7 @@ export default function CpuPinningModal({
                   >
                     {saving && <ButtonSpinner className="mr-2" />}
                     <ButtonText className={primaryButtonTextClass}>
-                      {saving ? "Saving…" : "Save"}
+                      {saving ? "Saving…" : canDedicate ? "Save Range" : "Save"}
                     </ButtonText>
                   </Button>
                 </Box>
@@ -650,11 +773,29 @@ export default function CpuPinningModal({
       <ConfirmDialog
         isOpen={showRemoveConfirm}
         title="Remove CPU Pinning"
-        description={`Are you sure you want to remove CPU pinning from "${vmName}"? The VM will use the default CPU scheduling.`}
+        description={`Are you sure you want to remove CPU pinning from "${vmName}"? The VM will use the default CPU scheduling.${memoryNodeset ? " Its memory binding is removed too." : ""}`}
         confirmLabel="Remove"
         cancelLabel="Cancel"
         onConfirm={handleRemovePinning}
         onClose={() => setShowRemoveConfirm(false)}
+      />
+
+      {/* ── Dedicate socket confirmation ───────────────────────────── */}
+      <ConfirmDialog
+        isOpen={dedicateTarget !== null}
+        title={`Dedicate Socket ${dedicateTarget?.socketId ?? ""}`}
+        description={`"${vmName}" will get ${targetOffer?.cores ?? 0} cores and its vCPU count will change to ${targetOffer?.threads ?? 0}. Any current pinning is replaced. This applies at the next VM start.`}
+        bodyContent={
+          numaStatus === "off" ? (
+            <Text className="mt-3 text-sm text-warning-600 dark:text-warning-400">
+              Warning: NUMA is off, so the VM&apos;s memory will not be kept on this CPU.
+            </Text>
+          ) : null
+        }
+        confirmLabel="Dedicate"
+        cancelLabel="Cancel"
+        onConfirm={() => void handleDedicate()}
+        onClose={() => setDedicateTarget(null)}
       />
     </>
   );

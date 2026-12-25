@@ -1151,7 +1151,7 @@ export default function MachineDetailsScreen() {
 							<Box className="flex-row flex-wrap items-center gap-3 py-3 border-t border-outline-200 dark:border-[#243247]">
 								<VStack className="flex-1 min-w-[140px] gap-1">
 									<Text className="text-sm font-semibold text-typography-900 dark:text-[#E8EBF0]">Core Isolation</Text>
-									<Text className="text-xs text-typography-500 dark:text-[#8A94A8]">Select physical CPU cores to isolate. Maximum 50% per socket.</Text>
+									<Text className="text-xs text-typography-500 dark:text-[#8A94A8]">Keep physical CPU cores free for VMs. Changes need a host reboot.</Text>
 								</VStack>
 								<Button size="sm" variant="outline" className="rounded-xl" onPress={() => setIsCoreIsolationModalOpen(true)}><ButtonText>Isolate Cores</ButtonText></Button>
 							</Box>

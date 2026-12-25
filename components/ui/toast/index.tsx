@@ -20,7 +20,23 @@ type IMotionViewProps = React.ComponentProps<typeof View> &
 
 const MotionView = Motion.View as React.ComponentType<IMotionViewProps>;
 
-const useToast = createToastHook(MotionView, AnimatePresence);
+const useToastContext = createToastHook(MotionView, AnimatePresence);
+
+// The library returns a new object whenever a toast opens or closes. Effects depend on
+// this value, so a failing load would show a toast, reload, fail and loop forever.
+const useToast = (): ReturnType<typeof useToastContext> => {
+  const current = React.useRef<ReturnType<typeof useToastContext>>(null!);
+  current.current = useToastContext();
+  return React.useMemo(
+    () => ({
+      show: (props) => current.current.show(props),
+      close: (id) => current.current.close(id),
+      closeAll: () => current.current.closeAll(),
+      isActive: (id) => current.current.isActive(id),
+    }),
+    []
+  );
+};
 const SCOPE = 'TOAST';
 
 cssInterop(MotionView, { className: 'style' });
